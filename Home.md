@@ -6,4 +6,3 @@ This wiki has the full setup and usage instructions for the app. See the [repo R
 * [Configuration](Configuration)
 * [Testing](Testing)
 * [Troubleshooting](Troubleshooting)
-
