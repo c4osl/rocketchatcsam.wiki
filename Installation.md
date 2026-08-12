@@ -21,21 +21,7 @@ run `npm run package`. The resulting package goes in the `dist` directory in the
 
 ## Method 2: deploy directly to server
 
-Create a file called `.rcappsconfig` that resembles this:
-```
-{
-    "url": "https://server.url",
-    "username": "admin_username",
-    "password": "admin_password",
-    "ignoredFiles": [
-        "**/package-lock.json",
-        "**/package.json",
-        "**/tsconfig.json",
-        "**/*.js"
-    ]
-}
-```
-Then run `npm run deploy`.
+run `npm run deploy -- --url https://server.url --username admin_username --password admin_password`, filling in your own server's details.
 
 Use this for localhost testing, when frequent small changes need to land on your local RC instance quickly.
 
