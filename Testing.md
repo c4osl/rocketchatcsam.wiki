@@ -16,4 +16,4 @@ No key set, it skips. Bad key, it fails with PhotoDNA's own error (a 401, for ex
 
 GitHub Actions runs `npm test` on every push and PR. See the [Actions tab](https://github.com/c4osl/rocketchatcsam/actions). The integration test isn't part of that run since it needs a real key.
 
-See also: [Installation](Installation), [Configuration](Configuration), [Troubleshooting](Troubleshooting)
+See also: [Installation](Installation), [Configuration](Configuration), [Troubleshooting](Troubleshooting), [Resources](Resources)

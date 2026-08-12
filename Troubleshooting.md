@@ -1,22 +1,67 @@
 # Troubleshooting
 
-The app generates logs when it screens images. They are reachable from the App Info page:
+The app generates logs when it screens images, reachable from the App Info page:
 
 ![logs](https://raw.githubusercontent.com/c4osl/rocketchatcsam/main/doc/logs.png)
 
-Setting up a local Rocket.Chat instance for testing and debugging is [very easy with Docker](https://docs.rocket.chat/deploy/deploy-rocket.chat/deploy-with-docker-and-docker-compose). If Docker Desktop's licensing terms are not favorable for your situation, [Rancher Desktop](https://rancherdesktop.io/) is an effective, free alternative.
+Setting up a local Rocket.Chat instance for testing and debugging is [very easy with Docker](https://docs.rocket.chat/deploy/deploy-rocket.chat/deploy-with-docker-and-docker-compose). [Rancher Desktop](https://rancherdesktop.io/) is a free alternative to Docker Desktop.
 
-If you're trying to use `npm` in PowerShell and a package has an @ symbol in the name, be sure to quote the package name, otherwise PowerShell may interpret the @ as the splat operator.
+On Windows, running npm commands from PowerShell needs package names with an `@` in them quoted, or PowerShell reads it as the splat operator.
 
-## `rc-apps package`/`deploy` fails with "is not a constructor"
+## A note about our two package patches
 
-`@rocket.chat/apps-cli@1.14.0` uses a custom TypeScript transpiler, `@rocket.chat/apps-compiler@0.7.0`, which currently has a bug that affects this project. When you run `rc-apps package` or `rc-apps deploy`, it fails with `TypeError: <SomeClass>_1.<SomeClass> is not a constructor` for any class in its own file that's instantiated in the main App class's constructor. The cause is `AppsEngineValidator.compiledRequire()` incorrectly unwrapping modules that have exactly one export, returning the bare class instead of the module's exports object. It only affects that one packaging-time sanity check, not the actual compiled app or how a real Rocket.Chat server runs it. You can work around this by opening `TypescriptCompiler.js` and commenting out line 172.
-* Line 172 as of `apps-compiler@0.7.0` (the exact line may differ in other versions): `this.appValidator.checkInheritance(posixClassFile.replace(/\.ts$/, ""), result);`
-* Windows, if installed globally: `%AppData%\npm\node_modules\@rocket.chat\apps-cli\node_modules\@rocket.chat\apps-compiler\compiler\TypescriptCompiler.js`
-* *nix, if installed globally: `$(npm list -g | head -1)/node_modules/@rocket.chat/apps-cli/node_modules/@rocket.chat/apps-compiler/compiler/TypescriptCompiler.js`
-* If run via `npx`, it's cached instead, e.g. `%LocalAppData%\npm-cache\_npx\<hash>\node_modules\@rocket.chat\apps-compiler\compiler\TypescriptCompiler.js` on Windows. Find the exact path with `npx --yes @rocket.chat/apps-cli --version` and checking npm's npx cache directory.
+`npm install` applies two patches via `patch-package`:
 
-_-J. F. Gaulter 2023-12-31_  
-_-BearlyBelievable 2026-08-06 (updated version numbers, line number, and root cause)_
+* `patches/@rocket.chat+apps-cli+1.14.0.patch` stops `rc-apps` from overwriting `app.json`'s `requiredApiVersion` to match the `@rocket.chat/apps-engine` devDependency version, since we set that value deliberately.
+* `patches/@rocket.chat+apps-compiler+0.7.0.patch` fixes the bug below.
 
-See also: [Installation](Installation), [Configuration](Configuration), [Testing](Testing)
+### `AppsEngineValidator.compiledRequire()` breaks any required module with exactly one export
+
+`compiledRequire()`, in `compiler/AppsEngineValidator.js`, runs a compiled file in a `vm` context with a fresh `exports` object, then does:
+
+```js
+const result = vm.runInContext(compilationResult.files[`${filename}.js`].compiled, context);
+if (Object.keys(exports).length === 1) {
+    return result;
+}
+return exports;
+```
+
+`result` is the vm's completion value. A file whose last line is `exports.Foo = Foo;` happens to produce `Foo` as that value, which is why checking the top-level file works. The problem shows up one level down: when that file requires another file with a single export, the same completion-value trick fires again, but the calling code expects a real module object like `SomeModule_1.SomeExport` and gets a bare value instead.
+
+**Reproduction:** have a main App class require another file that exports exactly one class, and instantiate that class in the constructor. Running `rc-apps package` fails with `TypeError: <Name>_1.<Name> is not a constructor`, even though the same code compiles and runs fine on a real Rocket.Chat server. Most TypeScript projects put one class per file, so this comes up often.
+
+**Fix:** always return the real `exports` object from `compiledRequire()`, and move the single-export unwrap into `checkInheritance()`, the only caller that wants it:
+
+```js
+compiledRequire(filename, compilationResult) {
+    filename = filename.replace(/\\/g, "/");
+    const exports = {};
+    const context = vm.createContext({
+        require: (filepath) => { /* unchanged */ },
+        exports,
+    });
+    vm.runInContext(compilationResult.files[`${filename}.js`].compiled, context);
+    return exports;
+}
+
+checkInheritance(mainClassFile, compilationResult) {
+    const { App: EngineBaseApp } = this.appSourceRequire("@rocket.chat/apps-engine/definition/App");
+    const mainClassModule = this.compiledRequire(mainClassFile, compilationResult);
+    let RealApp;
+    if (typeof mainClassModule === "function") {
+        RealApp = mainClassModule;
+    } else {
+        const exportedKeys = Object.keys(mainClassModule || {});
+        RealApp =
+            mainClassModule?.default ??
+            mainClassModule[mainClassFile] ??
+            (exportedKeys.length === 1 ? mainClassModule[exportedKeys[0]] : undefined);
+    }
+    // unchanged from here
+}
+```
+
+[PR #25](https://github.com/RocketChat/Rocket.Chat.Apps-compiler/pull/25) attempted a related fix in 2021, for multi-level inheritance ([issue #24](https://github.com/RocketChat/Rocket.Chat.Apps-compiler/issues/24)). It worked under `ts-node`, broke after publication, and was [reverted](https://github.com/RocketChat/Rocket.Chat.Apps-compiler/pull/29) "until we have the time to solve it properly." That never happened, `apps-compiler` is still on `0.7.0` with the same bug.
+
+See also: [Installation](Installation), [Configuration](Configuration), [Testing](Testing), [Resources](Resources)
