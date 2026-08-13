@@ -4,6 +4,5 @@ This wiki has the full setup and usage instructions for the app. See the [repo R
 
 * [Installation](Installation)
 * [Configuration](Configuration)
-* [Testing](Testing)
 * [Troubleshooting](Troubleshooting)
-* [Resources](Resources)
+* [Contributing](Contributing)

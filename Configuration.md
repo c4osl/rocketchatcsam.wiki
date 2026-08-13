@@ -29,4 +29,4 @@ If the app can't get a usable result from PhotoDNA for an image (network error, 
 
 Once you've entered your API Subscription Key, an administrator can run `/photodna-test-connection` in any channel to verify the key and connectivity, without uploading an image first. The app sends a small bundled sample image to PhotoDNA and replies (visible only to you) with a success confirmation, or PhotoDNA's actual error (an invalid key, for example). Non-administrators who run the command are told they don't have permission.
 
-See also: [Installation](Installation), [Testing](Testing), [Troubleshooting](Troubleshooting), [Resources](Resources)
+See also: [Installation](Installation), [Troubleshooting](Troubleshooting), [Contributing](Contributing)
