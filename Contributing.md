@@ -42,10 +42,13 @@ Unit tests live under `tests/`, mirroring `app/`. Run them with `npm test`. They
 
 ## The apps-cli patch
 
-`npm install` applies one patch, via `patch-package`, to `patches/@rocket.chat+apps-cli+1.14.0.patch`:
+`npm install` applies one patch, via `patch-package`, to `patches/@rocket.chat+apps-cli+1.14.0.patch`: it stops `rc-apps` from overwriting `app/app.json`'s `requiredApiVersion` to match the `@rocket.chat/apps-engine` devDependency version, since we set that value deliberately.
 
-* Stops `rc-apps` from overwriting `app/app.json`'s `requiredApiVersion` to match the `@rocket.chat/apps-engine` devDependency version, since we set that value deliberately.
-* Makes the pre-flight `package.json` version check look one directory up when it's not found in `app/`, so `app/` doesn't need its own duplicate `package.json` just to satisfy that check.
+## app/package.json is generated, not hand-maintained
+
+`scripts/generate-app-package-json.js` writes `app/package.json` from the root `package.json`'s `typescript`, `@types/node`, `@rocket.chat/apps-engine`, and `@rocket.chat/ui-kit` versions. It runs automatically before `package`/`deploy`/`submit` via npm's `pre*` script hooks. The generated file is gitignored, there's exactly one hand-maintained source of truth for these versions.
+
+`rc-apps` needs `app/package.json` for two things. Its own pre-flight check reads `devDependencies['@rocket.chat/apps-engine']` to compare against `app.json`'s `requiredApiVersion`. Rocket.Chat's own Marketplace review also reads it to pick a TypeScript compiler version, falling back to an ancient one (2.9.1, this app's original scaffold version) if it's missing, which can't parse this project's optional chaining or nullish coalescing syntax. A submission without `app/package.json` present failed with `Unexpected token '?'`.
 
 ## Why `PhotoDNACloudService` builds lazily
 
