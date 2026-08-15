@@ -3,7 +3,7 @@
 ## Getting started
 
 1. Clone this repository
-2. run `npm install`. This pulls in the Rocket.Chat Apps CLI as a project dependency and applies a patch to it via `patch-package`, see [The apps-cli patch](#the-apps-cli-patch) below for what it fixes.
+2. run `npm install`. This pulls in the Rocket.Chat Apps CLI as a project dependency.
 3. develop your change against a new branch
 4. push the branch, GitHub Actions runs the test suite automatically
 5. open a PR to `main` once the branch is ready to integrate
@@ -39,10 +39,6 @@ Unit tests live under `tests/`, mirroring `app/`. Run them with `npm test`. They
 `tests/fixtures/SampleImages` has a set of PhotoDNA sample images from Microsoft for exercising the API.
 
 `tests/integration/photoDnaLiveConnection.test.ts` hits the live PhotoDNA API for real, to confirm a key and network access actually work. It's not part of `npm test` or CI since it needs a real key, see [Installation](Installation) for how to run it.
-
-## The apps-cli patch
-
-`npm install` applies one patch, via `patch-package`, to `patches/@rocket.chat+apps-cli+1.14.0.patch`: it stops `rc-apps` from overwriting `app/app.json`'s `requiredApiVersion` to match the `@rocket.chat/apps-engine` devDependency version, since we set that value deliberately.
 
 ## app/package.json is generated, not hand-maintained
 
@@ -91,6 +87,19 @@ This is a maintainer-only step, submitting an app update for review, not somethi
 
 Follow [Rocket.Chat's own marketplace submission docs](https://developer.rocket.chat/docs/app-submission-to-the-marketplace): `cd app`, then run `rc-apps package --no-compile` to build a submission zip, or `rc-apps submit` to package and submit it directly (prompts for a Rocket.Chat Cloud login and the app's category and pricing details).
 
-`npm run package -- --no-compile` and `npm run submit`, run from the project root, do the same thing, and guarantee you're using this project's own patched, local copy of `rc-apps` rather than a global install that might not match.
+`npm run package -- --no-compile` and `npm run submit`, run from the project root, do the same thing, and guarantee you're using this project's own local copy of `rc-apps` rather than a global install that might not match.
+
+### `requiredApiVersion` must match `@rocket.chat/apps-engine` exactly
+
+If `app/app.json`'s `requiredApiVersion` and the root `package.json`'s `@rocket.chat/apps-engine` devDependency ever drift apart, the Marketplace's remote compiler fails with a bare `Internal Error`, no diagnostic content at all. [`TypescriptCompiler.js`](https://github.com/RocketChat/Rocket.Chat.Apps-compiler/blob/master/src/definition/compilers/TypescriptCompiler.js) throws that error whenever the TypeScript Language Service reports compiler options diagnostics; the diagnostics themselves are only `console.log`'d server-side, never returned to the submitter. Resubmitting the exact same export usually compiles fine on the next attempt, without changing anything, so this can look like a flaky Marketplace rather than a real problem. Keep the two values equal instead of relying on the retry.
+
+### Pinned dependency versions
+
+A few dependencies are pinned to specific versions rather than ranges, because the Marketplace's remote install environment fails differently than a local one:
+
+* `@types/node` is pinned to `18.18.6`. `18.18.7` and later add a dependency on `undici-types` for Fetch API globals, which the Marketplace can't resolve regardless of how it's declared.
+* `typescript` is pinned to `5.5.4`, the newest version whose `Buffer` typing is still compatible with `@types/node@18.18.6`. `5.6.2` and later report `Interface 'Buffer' incorrectly extends interface 'Uint8Array<ArrayBufferLike>'`.
+* `@rocket.chat/ui-kit` is pinned to `0.36.1`. `1.0.0` and later drop `IBlock`, a deprecated export that `@rocket.chat/apps-engine`'s own `.d.ts` files still import. `1.1.0` and later also ship a broken `typia` dependency, a Yarn-internal patch reference that only resolves inside Rocket.Chat's own monorepo.
+* `@rocket.chat/icons` is required as an explicit dependency because `ui-kit`'s own type declarations reference it.
 
 See also: [Installation](Installation), [Troubleshooting](Troubleshooting)
